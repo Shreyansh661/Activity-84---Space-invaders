@@ -1,8 +1,16 @@
 import pygame 
-import random
+pygame.mixer.init()
+
+shoot_sound = pygame.mixer.Sound("music and sounds/shoot_sound.mp3")
+shoot_sound.set_volume(0.5)
+
+explostion = pygame.mixer.Sound("music and sounds/enemy_explotion.mp3")
+explostion.set_volume(0.5)
+
 
 rows = 5
 cols = 6
+round_speed = 1
 
 class Player_sprite(pygame.sprite.Sprite):
     def __init__(self,bullet_group):
@@ -11,9 +19,16 @@ class Player_sprite(pygame.sprite.Sprite):
         self.image = pygame.transform.scale(self.image,(110,120))
         self.rect = self.image.get_rect(midbottom = (80,810))
         self.bullet_group = bullet_group
+        self.shoot_cooldown = 350
+        self.last_shoot_time = 0
+
     
     def shoot(self):
-        Bullet(self.rect.centerx,self.rect.centery - 40,self.bullet_group)
+        self.current_time = pygame.time.get_ticks()
+        if self.current_time - self.last_shoot_time >= self.shoot_cooldown:
+            shoot_sound.play()
+            Bullet(self.rect.centerx,self.rect.centery - 40,self.bullet_group)
+            self.last_shoot_time = self.current_time
     
     def movement(self):
         keys = pygame.key.get_pressed()
@@ -65,7 +80,7 @@ class Alians(pygame.sprite.Sprite):
         self.rect.x += self.move_direction
         self.move_counter += 1
         if abs(self.move_counter) > 75:
-            self.movement_speed += 5
+            self.movement_speed += 1*round_speed
             self.rect.y += self.movement_speed
             self.move_direction *= -1
             self.move_counter *= self.move_direction
@@ -103,20 +118,43 @@ score_text = font.render(f"SCORE:{score}",False,(255,255,255))
 
 def Bullet_colide():
     global score, score_text
-    if pygame.sprite.groupcollide(bullet_group,Alian_Group,True,True):
-        score += 1
-    font = pygame.font.Font(None,50)
-    score_text = font.render(f"SCORE:{score}",False,(255,255,255))
-    win.blit(score_text,(0,0))
+    for bullet in bullet_group:
+        collided_aliens = pygame.sprite.spritecollide(bullet, Alian_Group, False)
+
+        if collided_aliens:
+            explostion.play()
+            collided_aliens[0].kill()  
+            bullet.kill()              
+            score += 1
+            break                     
+
+    score_text = font.render(f"SCORE:{score}", False, (255,255,255))
+    win.blit(score_text, (0,0))
 
 def player_col():
-    global death_rect, death_text
     if pygame.sprite.groupcollide(Player,Alian_Group,False,False):
-        Alian_Group.empty()
         return False
     else:
         return True
 Game_active = False
+
+def rounds():
+    global round_speed,score
+    if len(Alian_Group) == 0:
+        bullet_group.empty()
+        
+        if round_speed >= 5:
+            round_speed == 2
+        else:
+            round_speed += 1
+        
+        score += 10
+        alian_genaration()
+
+bg_music = pygame.mixer.Sound("music and sounds/bg_music.mp3")
+bg_music.set_volume(1.0)
+
+bg_music_play = False
 
 clock = pygame.Clock()
 
@@ -136,10 +174,13 @@ while run:
                 if b1.collidepoint(event.pos):
                     Game_active = True
                     score = 0
-                   
+                    Alian_Group.empty()
+                    alian_genaration()                   
 
     if Game_active:
-
+        if not bg_music_play:
+            bg_music.play(-1)
+            bg_music_play = True
         win.fill((0,0,0))
 
         Bullet_colide()
@@ -154,7 +195,11 @@ while run:
         Alian_Group.update()
 
         Game_active = player_col()
+
+        rounds()
     else:
+        bg_music.stop()
+        bg_music_play = False
         win.fill((0,0,0))
         start_game_text = font.render("START",False,(50, 168, 82))
         end_score = font.render(F"SCORE:{score}",False,(50,168,82))
